@@ -49,11 +49,10 @@ def login_to_shoonya():
             "appkey": checksum
         }
         
-        # Shoonya API requires jData=<JSON> as form data
-        headers = {"Content-Type": "application/x-www-form-urlencoded"}
-        data = {"jData": json.dumps(payload)}
+        # FIX: Send as Raw JSON instead of form data
+        headers = {"Content-Type": "application/json"}
         
-        response = requests.post(login_url, data=data, headers=headers, timeout=10)
+        response = requests.post(login_url, json=payload, headers=headers, timeout=10)
         logging.info(f"Login response status: {response.status_code}")
         logging.info(f"Login response: {response.text[:300]}")
         
@@ -71,7 +70,6 @@ def login_to_shoonya():
             
     except Exception as e:
         logging.error(f"Login Exception: {e}")
-
 # Run login on startup
 login_to_shoonya()
 
