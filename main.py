@@ -15,14 +15,14 @@ app = FastAPI()
 CLIENT_ID   = os.getenv("SHOONYA_CLIENT_ID", "FA47800_U")
 USER_ID     = os.getenv("SHOONYA_USER_ID", "FA47800_U")
 SECRET_CODE = os.getenv("SHOONYA_SECRET_CODE", "zAMqIepEzqf50fDdZRYiYfdaDEAiDdQbp09xfZfCC428qnCCn9koJq5Mg559fBAD")
-AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "a33919e8-37a8-4801-8feb-cf248b1d7404")
+AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "875531a6-857f-4707-b0c4-74f81a13da56")
 
 # Global variable to store the access token
 ACCESS_TOKEN = None
 ACCOUNT_ID = None
 
 # ==========================================
-# 2. SHOOONYA OAuth LOGIN (Using Direct API Calls)
+# 2. SHOOONYA OAuth LOGIN (Corrected Endpoint & Format)
 # ==========================================
 def login_to_shoonya():
     global ACCESS_TOKEN, ACCOUNT_ID
@@ -30,7 +30,7 @@ def login_to_shoonya():
     try:
         if not AUTH_CODE:
             logging.error("❌ SHOONYA_AUTH_CODE is missing.")
-            logging.error("   Get it from: https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=FA47800_U")
+            logging.error("   Get it from: https://api.shoonya.com/OAuthlogin/investor-entry-level/login?api_key=FA47800_U&route_to=FA47800_U")
             return
 
         # Step 1: Compute checksum = SHA256(CLIENT_ID + SECRET_CODE + AUTH_CODE)
@@ -39,19 +39,23 @@ def login_to_shoonya():
         ).hexdigest()
         logging.info(f"Checksum computed: {checksum[:20]}...")
 
-        # Step 2: Exchange auth_code for access token using direct API call
+        # Step 2: Exchange auth_code for access token
         logging.info("Exchanging auth code for access token...")
         
-        login_url = "https://api.shoonya.com/NorenWClientAPI/GenAccessToken"
+        login_url = "https://api.shoonya.com/NorenWClientAPI/GenAcsTok"
         payload = {
             "uid": USER_ID,
             "code": AUTH_CODE,
             "appkey": checksum
         }
         
-        response = requests.post(login_url, json=payload, timeout=10)
+        # Shoonya API requires jData=<JSON> as form data
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        data = {"jData": json.dumps(payload)}
+        
+        response = requests.post(login_url, data=data, headers=headers, timeout=10)
         logging.info(f"Login response status: {response.status_code}")
-        logging.info(f"Login response: {response.text[:200]}")
+        logging.info(f"Login response: {response.text[:300]}")
         
         if response.status_code == 200:
             session = response.json()
@@ -85,11 +89,12 @@ def shoonya_api_call(endpoint, payload):
     url = f"https://api.shoonya.com/NorenWClientAPI/{endpoint}"
     headers = {
         "Authorization": f"Bearer {ACCESS_TOKEN}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/x-www-form-urlencoded"
     }
+    data = {"jData": json.dumps(payload)}
     
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        response = requests.post(url, data=data, headers=headers, timeout=10)
         if response.status_code == 200:
             return response.json()
         else:
@@ -136,7 +141,6 @@ def get_natgasmini_option_token(spot_price, side):
     current_expiry = "12DEC26"  # Update dynamically in production
     search_symbol = f"NATGASMINI {current_expiry} {strike} {option_type}"
 
-    # Use the authenticated API call
     payload = {
         "uid": USER_ID,
         "stext": search_symbol
