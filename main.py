@@ -13,8 +13,8 @@ app = FastAPI()
 # ==========================================
 shoonya = NorenApi(
     host='https://api.shoonya.com/NorenWClientTP/',
-    websocket='wss://api.shoonya.com/NorenWSTP/',
-    eodhost='https://api.shoonya.com/EOrders/'
+    websocket='wss://api.shoonya.com/NorenWSTP/'
+)
 )
 
 # Environment variables for security (Set these in your cloud host)
