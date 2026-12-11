@@ -14,7 +14,7 @@ app = FastAPI()
 CLIENT_ID   = os.getenv("SHOONYA_CLIENT_ID", "FA47800_U")   # Your Client ID (same as UID usually)
 USER_ID     = os.getenv("SHOONYA_USER_ID", "FA47800_U")     # Your User ID (FA47800_U)
 SECRET_CODE = os.getenv("SHOONYA_SECRET_CODE", "zAMqIepEzqf50fDdZRYiYfdaDEAiDdQbp09xfZfCC428qnCCn9koJq5Mg559fBAD")          # Secret Code from Shoonya Portal → Profile → API
-AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "6cb98c3f-4863-4f20-8eb8-b0d6a309c042")            # Auth Code from OAuth redirect URL
+AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "a33919e8-37a8-4801-8feb-cf248b1d7404")            # Auth Code from OAuth redirect URL
 
 # ==========================================
 # 2. SHOOONYA API INITIALIZATION (NEW OAuth)
