@@ -26,8 +26,9 @@ VENDOR_CODE = os.getenv("SHOONYA_VC", "FINVASIA") # Usually FINVASIA
 def login_to_shoonya():
     try:
         totp = pyotp.TOTP(TOTP_SECRET)
-        # Add a default IMEI if not provided in environment variables
         imei = os.getenv("SHOONYA_IMEI", "123456789012345") 
+        
+        logging.info(f"Attempting login for User: {UID}")
         
         response = shoonya.login(
             userid=UID,
@@ -35,14 +36,16 @@ def login_to_shoonya():
             twoFA=totp.now(),
             vendor_code=VENDOR_CODE,
             api_secret=APP_KEY,
-            imei=imei  # Added the IMEI parameter here
+            imei=imei
         )
-        if response['stat'] == 'Ok':
+        
+        if response and response.get('stat') == 'Ok':
             logging.info("✅ Shoonya Login Successful!")
         else:
-            logging.error(f"❌ Shoonya Login Failed: {response}")
+            logging.error(f"❌ Shoonya Login Failed. Response: {response}")
     except Exception as e:
         logging.error(f"Login Exception: {e}")
+        logging.error("Check your SHOONYA_UID, SHOONYA_PWD, and SHOONYA_APP_KEY in Render Environment variables.")
 
 # Run login on startup
 login_to_shoonya()
