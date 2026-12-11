@@ -1,9 +1,10 @@
 from fastapi import FastAPI, Request
-from NorenRestApiPy.NorenApi import NorenApi
 import hashlib
+import requests
 import logging
 import threading
 import os
+import json
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI()
@@ -11,26 +12,25 @@ app = FastAPI()
 # ==========================================
 # 1. CREDENTIALS (From Render Environment Variables)
 # ==========================================
-CLIENT_ID   = os.getenv("SHOONYA_CLIENT_ID", "FA47800_U")   # Your Client ID (same as UID usually)
-USER_ID     = os.getenv("SHOONYA_USER_ID", "FA47800_U")     # Your User ID (FA47800_U)
-SECRET_CODE = os.getenv("SHOONYA_SECRET_CODE", "zAMqIepEzqf50fDdZRYiYfdaDEAiDdQbp09xfZfCC428qnCCn9koJq5Mg559fBAD")          # Secret Code from Shoonya Portal → Profile → API
-AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "a33919e8-37a8-4801-8feb-cf248b1d7404")            # Auth Code from OAuth redirect URL
+CLIENT_ID   = os.getenv("SHOONYA_CLIENT_ID", "FA47800_U")
+USER_ID     = os.getenv("SHOONYA_USER_ID", "FA47800_U")
+SECRET_CODE = os.getenv("SHOONYA_SECRET_CODE", "zAMqIepEzqf50fDdZRYiYfdaDEAiDdQbp09xfZfCC428qnCCn9koJq5Mg559fBAD")
+AUTH_CODE   = os.getenv("SHOONYA_AUTH_CODE", "a33919e8-37a8-4801-8feb-cf248b1d7404")
+
+# Global variable to store the access token
+ACCESS_TOKEN = None
+ACCOUNT_ID = None
 
 # ==========================================
-# 2. SHOOONYA API INITIALIZATION (NEW OAuth)
+# 2. SHOOONYA OAuth LOGIN (Using Direct API Calls)
 # ==========================================
-# NOTE: Host URL changed from NorenWClientTP to NorenWClientAPI
-shoonya = NorenApi(
-    host='https://api.shoonya.com/NorenWClientAPI/',
-    websocket='wss://api.shoonya.com/NorenWSAPI/'
-)
-
 def login_to_shoonya():
+    global ACCESS_TOKEN, ACCOUNT_ID
+    
     try:
         if not AUTH_CODE:
-            logging.error("❌ SHOONYA_AUTH_CODE is missing. Get it from OAuth redirect URL.")
-            logging.error("   Open: https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=FA47800_U")
-            logging.error("   Login, then copy the 'code' from the redirect URL.")
+            logging.error("❌ SHOONYA_AUTH_CODE is missing.")
+            logging.error("   Get it from: https://api.shoonya.com/OAuthlogin/authorize/oauth?client_id=FA47800_U")
             return
 
         # Step 1: Compute checksum = SHA256(CLIENT_ID + SECRET_CODE + AUTH_CODE)
@@ -39,25 +39,32 @@ def login_to_shoonya():
         ).hexdigest()
         logging.info(f"Checksum computed: {checksum[:20]}...")
 
-        # Step 2: Exchange auth_code for access token
+        # Step 2: Exchange auth_code for access token using direct API call
         logging.info("Exchanging auth code for access token...")
-        session = shoonya.gen_access_token(
-            uid=USER_ID,
-            code=AUTH_CODE,
-            appkey=checksum
-        )
-        logging.info(f"Session response: {session}")
-
-        if session and session.get('stat') == 'Ok':
-            access_token = session.get('susertoken', '')
-            account_id = session.get('actid', USER_ID)
-            logging.info(f"Access Token obtained: {access_token[:20]}...")
-
-            # Step 3: Inject the OAuth header for all subsequent API calls
-            shoonya.injectOAuthHeader(access_token, USER_ID, account_id)
-            logging.info("✅ Shoonya OAuth Login Successful! Token injected.")
+        
+        login_url = "https://api.shoonya.com/NorenWClientAPI/GenAccessToken"
+        payload = {
+            "uid": USER_ID,
+            "code": AUTH_CODE,
+            "appkey": checksum
+        }
+        
+        response = requests.post(login_url, json=payload, timeout=10)
+        logging.info(f"Login response status: {response.status_code}")
+        logging.info(f"Login response: {response.text[:200]}")
+        
+        if response.status_code == 200:
+            session = response.json()
+            if session.get('stat') == 'Ok':
+                ACCESS_TOKEN = session.get('susertoken', '')
+                ACCOUNT_ID = session.get('actid', USER_ID)
+                logging.info(f"✅ Access Token obtained: {ACCESS_TOKEN[:20]}...")
+                logging.info(f"✅ Account ID: {ACCOUNT_ID}")
+            else:
+                logging.error(f"❌ Login failed: {session}")
         else:
-            logging.error(f"❌ Shoonya Login Failed: {session}")
+            logging.error(f"❌ Login HTTP error: {response.status_code}")
+            
     except Exception as e:
         logging.error(f"Login Exception: {e}")
 
@@ -65,7 +72,35 @@ def login_to_shoonya():
 login_to_shoonya()
 
 # ==========================================
-# 3. DYNAMIC TOP 6 LEADERBOARD
+# 3. HELPER: Make Authenticated API Calls
+# ==========================================
+def shoonya_api_call(endpoint, payload):
+    """Make an authenticated API call to Shoonya"""
+    global ACCESS_TOKEN
+    
+    if not ACCESS_TOKEN:
+        logging.error("❌ No access token available. Login failed.")
+        return None
+    
+    url = f"https://api.shoonya.com/NorenWClientAPI/{endpoint}"
+    headers = {
+        "Authorization": f"Bearer {ACCESS_TOKEN}",
+        "Content-Type": "application/json"
+    }
+    
+    try:
+        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        if response.status_code == 200:
+            return response.json()
+        else:
+            logging.error(f"API call failed: {response.status_code} - {response.text}")
+            return None
+    except Exception as e:
+        logging.error(f"API call exception: {e}")
+        return None
+
+# ==========================================
+# 4. DYNAMIC TOP 6 LEADERBOARD
 # ==========================================
 class PatternLeaderboard:
     def __init__(self):
@@ -91,7 +126,7 @@ class PatternLeaderboard:
 leaderboard = PatternLeaderboard()
 
 # ==========================================
-# 4. NATGASMINI OPTION MAPPING
+# 5. NATGASMINI OPTION MAPPING
 # ==========================================
 def get_natgasmini_option_token(spot_price, side):
     base_strike = round(spot_price / 10) * 10
@@ -101,13 +136,19 @@ def get_natgasmini_option_token(spot_price, side):
     current_expiry = "12DEC26"  # Update dynamically in production
     search_symbol = f"NATGASMINI {current_expiry} {strike} {option_type}"
 
-    search_result = shoonya.searchscrip(exchange='MCX', searchtext=search_symbol)
-    if search_result and 'values' in search_result:
-        return search_result['values'][0]['token']
+    # Use the authenticated API call
+    payload = {
+        "uid": USER_ID,
+        "stext": search_symbol
+    }
+    result = shoonya_api_call("SearchScrip", payload)
+    
+    if result and result.get('stat') == 'Ok' and 'values' in result:
+        return result['values'][0]['token']
     return None
 
 # ==========================================
-# 5. WEBHOOK RECEIVER & EXECUTION
+# 6. WEBHOOK RECEIVER & EXECUTION
 # ==========================================
 @app.post("/webhook/shoonya")
 async def tradingview_webhook(request: Request):
@@ -144,23 +185,43 @@ async def tradingview_webhook(request: Request):
         if not option_token:
             return {"status": "error", "reason": "Option token not found"}
 
-        order = shoonya.place_order(
-            buy_or_sell='B',
-            product_type='M',
-            exchange='MCX',
-            tradingsymbol=option_token,
-            quantity=1000,
-            discloseqty=0,
-            price_type='MKT',
-            price=0,
-            trigger_price=0,
-            retention='DAY',
-            remarks='Harmonic_Top6_Auto'
-        )
-
-        logging.info(f"✅ Order Placed for {pattern_name}: {order}")
-        return {"status": "success", "order": order}
+        # Place order using authenticated API call
+        order_payload = {
+            "uid": USER_ID,
+            "actid": ACCOUNT_ID,
+            "exch": "MCX",
+            "tsym": option_token,
+            "qty": "1000",
+            "prc": "0",
+            "trgprc": "0",
+            "dscqty": "0",
+            "prd": "M",
+            "trantype": "B",
+            "prctyp": "MKT",
+            "ret": "DAY",
+            "remarks": "Harmonic_Top6_Auto"
+        }
+        
+        order = shoonya_api_call("PlaceOrder", order_payload)
+        
+        if order and order.get('stat') == 'Ok':
+            logging.info(f"✅ Order Placed for {pattern_name}: {order}")
+            return {"status": "success", "order": order}
+        else:
+            logging.error(f"❌ Order failed: {order}")
+            return {"status": "error", "order": order}
 
     except Exception as e:
         logging.error(f"❌ Webhook Error: {str(e)}")
         return {"status": "error", "message": str(e)}
+
+# ==========================================
+# 7. HEALTH CHECK ENDPOINT
+# ==========================================
+@app.get("/")
+def health_check():
+    return {
+        "status": "running",
+        "token_status": "active" if ACCESS_TOKEN else "missing",
+        "top_patterns": leaderboard.get_top_patterns(6)
+    }
