@@ -27,8 +27,11 @@ def login_to_shoonya():
     try:
         totp = pyotp.TOTP(TOTP_SECRET)
         response = shoonya.login(
-            uid=UID, pwd=PWD, factor2=totp.now(),
-            vc=VENDOR_CODE, app_key=APP_KEY
+            userid=UID,          # Changed from 'uid'
+            password=PWD,        # Changed from 'pwd'
+            twoFA=totp.now(),    # Changed from 'factor2'
+            vendor_code=VENDOR_CODE, # Changed from 'vc'
+            api_secret=APP_KEY   # Changed from 'app_key' (Shoonya uses api_secret)
         )
         if response['stat'] == 'Ok':
             logging.info("✅ Shoonya Login Successful!")
