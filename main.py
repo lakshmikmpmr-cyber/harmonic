@@ -15,7 +15,6 @@ shoonya = NorenApi(
     host='https://api.shoonya.com/NorenWClientTP/',
     websocket='wss://api.shoonya.com/NorenWSTP/'
 )
-)
 
 # Environment variables for security (Set these in your cloud host)
 UID = os.getenv("SHOONYA_UID", "YOUR_USER_ID")
